@@ -1,42 +1,193 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="#1a1329"
-    android:padding="16dp"
-    android:orientation="vertical"
-    android:gravity="center_vertical">
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#110b1c">
+<title>Расписание</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --text:#f3eeff; --muted:#9c8cba; --card:#1a1329; --card2:#241a38;
+    --border:#3b2b55; --accent:#b066ff; --green:#d47aff; --yellow:#ff9eff; --red:#ff7b9c;
+  }
+  html,body{min-height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:radial-gradient(1200px 600px at 20% -10%, #2a1b3d 0%, transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, #1c122b 0%, transparent 50%), #110b1c;
+    color:var(--text); padding:14px; display:flex; justify-content:center;
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{width:100%;max-width:520px;display:flex;flex-direction:column;gap:14px}
+  header{display:flex;justify-content:space-between;align-items:center;padding:2px 4px}
+  .header-left{display:flex;align-items:center;gap:12px}
+  .avatar{
+    width:48px; height:48px; border-radius:50%; object-fit:cover;
+    border:2px solid var(--accent); background:var(--card2); box-shadow: 0 0 15px -3px var(--accent);
+  }
+  .brand{font-weight:700;font-size:18px;letter-spacing:.2px}
+  .brand small{display:block;font-weight:500;font-size:11px;color:var(--muted);letter-spacing:.3px;text-transform:capitalize}
+  .clock{font-variant-numeric:tabular-nums;font-weight:700;font-size:20px;color:var(--accent)}
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding:2px;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{flex:1 0 auto;min-width:54px;padding:9px 10px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-weight:600;font-size:14px;cursor:pointer;transition:.15s;text-align:center;font-family:inherit}
+  .tab.active{background:linear-gradient(180deg,#4a2f70,#301f4a);color:#fff;border-color:#6b45a3;box-shadow:0 6px 18px -8px var(--accent)}
+  .tab.today::after{content:"";display:block;width:5px;height:5px;border-radius:50%;background:var(--green);margin:3px auto -2px}
+  .now{border-radius:16px;padding:16px;border:1px solid var(--border);background:linear-gradient(180deg,var(--card2),var(--card));position:relative;overflow:hidden}
+  .now::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--muted)}
+  .now.active::before{background:var(--green); box-shadow: 0 0 10px var(--green);}
+  .now.break::before{background:var(--yellow)}
+  .now.before::before{background:var(--accent)}
+  .now.after::before{background:var(--red)}
+  .now-label{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:6px}
+  .now-title{font-size:19px;font-weight:700;line-height:1.25}
+  .now-sub{font-size:13px;color:var(--muted);margin-top:8px;display:flex;justify-content:space-between;gap:10px}
+  .now-sub b{color:var(--text);font-variant-numeric:tabular-nums}
+  .bar{height:6px;border-radius:99px;background:#0d0814;overflow:hidden;margin-top:10px;border:1px solid #2a1b3d}
+  .bar > i{display:block;height:100%;width:0;border-radius:99px;transition:width .5s linear}
+  .now.active .bar > i{background:linear-gradient(90deg,#8a2be2,#d47aff)}
+  .now.break .bar > i{background:linear-gradient(90deg,#b066ff,#ff9eff)}
+  .now.before .bar > i{background:var(--accent)}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .lesson{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--border);transition:.2s}
+  .lesson .num{flex:0 0 38px;height:38px;border-radius:11px;background:#130d1f;border:1px solid #2a1b3d;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:var(--muted)}
+  .lesson .info{flex:1;min-width:0}
+  .lesson .name{font-weight:600;font-size:15px;line-height:1.3;outline:none;border-radius:4px;padding:1px 2px;margin:-1px -2px;word-break:break-word}
+  .lesson .name:empty::before{content:attr(data-ph);color:#5c4b73;font-weight:500}
+  .lesson .name:focus{background:#130d1f;box-shadow:0 0 0 1px #6b45a3}
+  .lesson .time{font-size:12.5px;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums}
+  .lesson .badge{font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--green);opacity:0;transition:.2s}
+  .lesson.active{background:linear-gradient(180deg,#2d1b45,#211330);border-color:#6b45a3;box-shadow:0 10px 30px -18px var(--accent)}
+  .lesson.active .num{background:#3b1f5e;color:var(--green);border-color:#6b45a3}
+  .lesson.active .badge{opacity:1}
+  .lesson.past{opacity:.45}
+  .off{text-align:center;color:var(--muted);padding:40px 0;font-size:15px}
+  .hint{text-align:center;font-size:11px;color:#5c4b73;padding:4px 0 10px;line-height:1.5}
+  @media (max-width:400px){
+    .lesson .num{flex-basis:32px;height:32px;font-size:12px}
+    .now-title{font-size:17px}
+    .avatar{width:40px; height:40px}
+    .brand{font-size:16px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="header-left">
+      <img src="avatar.png" class="avatar" alt="Аватар" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'48\' height=\'48\'><rect width=\'48\' height=\'48\' fill=\'%23241a38\'/><text x=\'50%\' y=\'50%\' font-size=\'20\' text-anchor=\'middle\' dy=\'.3em\' fill=\'%23b066ff\'>📸</text></svg>'">
+      <div class="brand">Расписание<small id="dateline">—</small></div>
+    </div>
+    <div class="clock" id="clock">--:--</div>
+  </header>
+  <nav class="tabs" id="tabs"></nav>
+  <section class="now" id="now"></section>
+  <section class="list" id="list"></section>
+  <div class="hint">Нажмите на название предмета, чтобы отредактировать.<br>Названия сохраняются автоматически.</div>
+</div>
 
-    <!-- Заголовок виджета -->
-    <TextView
-        android:id="@+id/widget_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Расписание"
-        android:textColor="#b066ff"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:letterSpacing="0.1" />
+<script>
+const MON = [ {label:'0', s:'11:35', e:'12:05'}, {label:'1', s:'12:15', e:'12:45'}, {label:'2', s:'12:55', e:'13:25'}, {label:'3', s:'13:35', e:'14:05'}, {label:'КЧ', s:'14:15', e:'14:45'}, {label:'4', s:'14:55', e:'15:25'}, {label:'5', s:'15:35', e:'16:05'}, {label:'6', s:'16:15', e:'16:45'} ];
+const TUE = [ {label:'0', s:'10:15', e:'10:45'}, {label:'1', s:'10:55', e:'11:25'}, {label:'2', s:'11:35', e:'12:05'}, {label:'3', s:'12:15', e:'12:45'}, {label:'4', s:'12:55', e:'13:25'}, {label:'5', s:'13:35', e:'14:05'}, {label:'6', s:'14:15', e:'14:45'} ];
+const DAY_NAMES = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
+const DAY_SHORT = ['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+const WEEK = [1,2,3,4,5];
+const getSched = d => (d===1||d===4) ? MON : (d===2||d===3||d===5) ? TUE : null;
+const toSec = t => { const [h,m]=t.split(':').map(Number); return h*3600+m*60; };
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = sec => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60; const mm = String(m).padStart(2,'0'), ss = String(s).padStart(2,'0'); return h>0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`; };
+const labelName = l => l.label==='КЧ' ? 'Классный час' : l.label+' урок';
+const getLessonName = (d,i) => localStorage.getItem('nm_'+d+'_'+i) || '';
+const setLessonName = (d,i,v) => v ? localStorage.setItem('nm_'+d+'_'+i, v) : localStorage.removeItem('nm_'+d+'_'+i);
+const todayReal = new Date().getDay();
+const state = { day: (todayReal>=1 && todayReal<=5) ? todayReal : 1 };
 
-    <!-- Название текущего урока -->
-    <TextView
-        android:id="@+id/widget_status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Сейчас: Урок 1"
-        android:textColor="#f3eeff"
-        android:textSize="16sp"
-        android:textStyle="bold" />
+function renderTabs(){
+  const tabs = document.getElementById('tabs'); const t = new Date().getDay(); tabs.innerHTML = '';
+  WEEK.forEach(d => {
+    const b = document.createElement('button');
+    b.className = 'tab' + (state.day===d?' active':'') + (t===d?' today':'');
+    b.textContent = DAY_SHORT[d];
+    b.onclick = () => { state.day = d; renderTabs(); renderList(); tick(); };
+    tabs.appendChild(b);
+  });
+}
 
-    <!-- Время до конца урока/перемены -->
-    <TextView
-        android:id="@+id/widget_time"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:text="До звонка: 15 мин"
-        android:textColor="#9c8cba"
-        android:textSize="12sp" />
+function renderList(){
+  const list = document.getElementById('list'); const sched = getSched(state.day); list.innerHTML = '';
+  if(!sched){ list.innerHTML = '<div class="off">Выходной 🌿</div>'; return; }
+  sched.forEach((l,i) => {
+    const row = document.createElement('div'); row.className = 'lesson'; row.dataset.i = i;
+    const nm = getLessonName(state.day, i);
+    row.innerHTML = `<div class="num">${l.label}</div><div class="info"><div class="name" contenteditable="true" spellcheck="false" data-i="${i}" data-ph="Название предмета">${esc(nm)}</div><div class="time">${l.s} – ${l.e}</div></div><div class="badge">сейчас</div>`;
+    list.appendChild(row);
+  });
+  list.querySelectorAll('.name').forEach(el => {
+    el.addEventListener('blur', () => {
+      const i = +el.dataset.i; const v = el.innerText.replace(/\s+/g,' ').trim();
+      if(!v) el.innerHTML = ''; setLessonName(state.day, i, v);
+    });
+    el.addEventListener('keydown', e => {
+      if(e.key === 'Enter'){ e.preventDefault(); el.blur(); }
+      if(e.key === 'Escape'){ el.innerText = getLessonName(state.day, +el.dataset.i); el.blur(); }
+    });
+  });
+}
 
-    </LinearLayout>
+function statusFor(sched, totalSec){
+  const arr = sched.map(l => ({...l, ss: toSec(l.s), es: toSec(l.e)}));
+  if(totalSec < arr[0].ss) return {type:'before', next: arr[0], left: arr[0].ss - totalSec};
+  for(let i=0; i<arr.length; i++){
+    const l = arr[i];
+    if(totalSec >= l.ss && totalSec < l.es) return {type:'lesson', lesson:l, idx:i, left:l.es-totalSec, progress:(totalSec-l.ss)/(l.es-l.ss)};
+    const nx = arr[i+1];
+    if(nx && totalSec >= l.es && totalSec < nx.ss) return {type:'break', next:nx, idx:i+1, left:nx.ss-totalSec, progress:(totalSec-l.es)/(nx.ss-l.es)};
+  }
+  const last = arr[arr.length-1];
+  return {type:'after', last, left: totalSec - last.es};
+}
+
+function updateNowCard(totalSec, today){
+  const el = document.getElementById('now'); const sched = getSched(today);
+  if(!sched){ el.className = 'now'; el.innerHTML = `<div class="now-label">Сегодня</div><div class="now-title">Выходной 🌿</div>`; return; }
+  const st = statusFor(sched, totalSec);
+  if(st.type === 'lesson'){
+    const nm = getLessonName(today, st.idx);
+    el.className = 'now active';
+    el.innerHTML = `<div class="now-label">Сейчас идёт</div><div class="now-title">${labelName(st.lesson)}${nm?' • '+esc(nm):''}</div><div class="bar"><i style="width:${(st.progress*100).toFixed(1)}%"></i></div><div class="now-sub"><span>До звонка</span><b>${fmt(st.left)}</b></div>`;
+  } else if(st.type === 'break'){
+    const nm = getLessonName(today, st.idx);
+    el.className = 'now break';
+    el.innerHTML = `<div class="now-label">Перемена</div><div class="now-title">Далее: ${labelName(st.next)}${nm?' • '+esc(nm):''}</div><div class="bar"><i style="width:${(st.progress*100).toFixed(1)}%"></i></div><div class="now-sub"><span>До звонка</span><b>${fmt(st.left)}</b></div>`;
+  } else if(st.type === 'before'){
+    el.className = 'now before';
+    el.innerHTML = `<div class="now-label">Скоро начало</div><div class="now-title">До ${labelName(st.next)}</div><div class="now-sub"><span>Осталось</span><b>${fmt(st.left)}</b></div>`;
+  } else {
+    el.className = 'now after';
+    el.innerHTML = `<div class="now-label">Готово</div><div class="now-title">Уроки закончились 🎉</div><div class="now-sub"><span>Последний звонок был</span><b>${fmt(st.left)} назад</b></div>`;
+  }
+}
+
+function updateListStatus(today, totalSec){
+  const sched = getSched(state.day); if(!sched) return;
+  document.querySelectorAll('.lesson').forEach(row => {
+    const i = +row.dataset.i; const l = sched[i]; if(!l) return;
+    row.classList.remove('active','past'); if(state.day !== today) return;
+    const ss = toSec(l.s), es = toSec(l.e);
+    if(totalSec >= ss && totalSec < es) row.classList.add('active');
+    else if(totalSec >= es) row.classList.add('past');
+  });
+}
+
+function tick(){
+  const now = new Date(); const totalSec = now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds(); const today = now.getDay();
+  document.getElementById('clock').textContent = now.toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'});
+  document.getElementById('dateline').textContent = DAY_NAMES[today] + ', ' + now.toLocaleDateString('ru-RU',{day:'numeric', month:'long'});
+  updateNowCard(totalSec, today); updateListStatus(today, totalSec);
+}
+
+renderTabs(); renderList(); tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>
