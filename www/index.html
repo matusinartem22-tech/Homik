@@ -155,7 +155,7 @@
   <div class="reminder-status" id="reminderStatus">Уведомления выключены</div>
   <section class="now" id="now"></section>
   <section class="list" id="list"></section>
-  <div class="hint">Нажмите на название предмета, чтобы отредактировать.<br>Названия сохраняются автоматически.</div>
+  <div class="hint">Нажмите на предмет, чтобы изменить название, или на время, чтобы изменить звонки.<br>Изменения сохраняются автоматически.</div>
 </div>
 
 <script>
@@ -176,13 +176,40 @@ const TUE = [
 const DAY_NAMES = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
 const DAY_SHORT = ['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
 const WEEK = [1,2,3,4,5];
-const getSched = d => (d===1||d===4) ? MON : (d===2||d===3||d===5) ? TUE : null;
+const baseSched = d => (d===1||d===4) ? MON : (d===2||d===3||d===5) ? TUE : null;
+const getSched = d => {
+  const base = baseSched(d);
+  if(!base) return null;
+  return base.map((lesson,i)=>{
+    try{
+      const custom=JSON.parse(localStorage.getItem('tm_'+d+'_'+i)||'null');
+      return custom && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(custom.s) && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(custom.e)
+        ? {...lesson,s:custom.s,e:custom.e} : {...lesson};
+    }catch(e){return {...lesson};}
+  });
+};
 const toSec = t => { const [h,m]=t.split(':').map(Number); return h*3600+m*60; };
 const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = sec => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60; const mm = String(m).padStart(2,'0'), ss = String(s).padStart(2,'0'); return h>0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`; };
 const labelName = l => l.label==='КЧ' ? 'Классный час' : l.label+' урок';
 const getLessonName = (d,i) => localStorage.getItem('nm_'+d+'_'+i) || '';
 const setLessonName = (d,i,v) => v ? localStorage.setItem('nm_'+d+'_'+i, v) : localStorage.removeItem('nm_'+d+'_'+i);
+const setLessonTime = (d,i,s,e) => localStorage.setItem('tm_'+d+'_'+i,JSON.stringify({s,e}));
+function widgetScheduleData(){
+  const data={};
+  WEEK.forEach(day=>{
+    const lessons=getSched(day)||[];
+    data[String(day+1)]=lessons.map((lesson,index)=>({
+      label:lesson.label,start:lesson.s,end:lesson.e,name:getLessonName(day,index)||labelName(lesson)
+    }));
+  });
+  return JSON.stringify(data);
+}
+async function syncWidget(){
+  const plugin=window.Capacitor?.Plugins?.ScheduleWidget;
+  if(!plugin?.saveSchedule) return;
+  try{await plugin.saveSchedule({schedule:widgetScheduleData()});}catch(e){console.warn('Widget sync failed',e);}
+}
 const todayReal = new Date().getDay();
 const state = { day: (todayReal>=1 && todayReal<=5) ? todayReal : 1 };
 
@@ -204,17 +231,31 @@ function renderList(){
   sched.forEach((l,i) => {
     const row = document.createElement('div'); row.className = 'lesson'; row.dataset.i = i;
     const nm = getLessonName(state.day, i);
-    row.innerHTML = `<div class="num">${l.label}</div><div class="info"><div class="name" contenteditable="true" spellcheck="false" data-i="${i}" data-ph="Название предмета">${esc(nm)}</div><div class="time">${l.s} – ${l.e}</div></div><div class="badge">сейчас</div>`;
+    row.innerHTML = `<div class="num">${l.label}</div><div class="info"><div class="name" contenteditable="true" spellcheck="false" data-i="${i}" data-ph="Название предмета">${esc(nm)}</div><div class="time" data-i="${i}" title="Нажмите, чтобы изменить время">${l.s} – ${l.e} · изменить</div></div><div class="badge">сейчас</div>`;
     list.appendChild(row);
   });
   list.querySelectorAll('.name').forEach(el => {
     el.addEventListener('blur', () => {
       const i = +el.dataset.i; const v = el.innerText.replace(/\s+/g,' ').trim();
-      if(!v) el.innerHTML = ''; setLessonName(state.day, i, v); if(localStorage.getItem('reminders_enabled')==='1') scheduleReminders();
+      if(!v) el.innerHTML = ''; setLessonName(state.day, i, v); syncWidget(); if(localStorage.getItem('reminders_enabled')==='1') scheduleReminders();
     });
     el.addEventListener('keydown', e => {
       if(e.key === 'Enter'){ e.preventDefault(); el.blur(); }
       if(e.key === 'Escape'){ el.innerText = getLessonName(state.day, +el.dataset.i); el.blur(); }
+    });
+  });
+  list.querySelectorAll('.time').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const i=+el.dataset.i, lesson=getSched(state.day)[i];
+      const value=prompt('Введите начало и конец урока через дефис. Например: 12:15-12:45',lesson.s+'-'+lesson.e);
+      if(value===null) return;
+      const match=value.trim().match(/^([01]\\d|2[0-3]):([0-5]\\d)\\s*[-–]\\s*([01]\\d|2[0-3]):([0-5]\\d)$/);
+      if(!match){alert('Неверный формат. Пример: 12:15-12:45');return;}
+      const start=match[1]+':'+match[2], end=match[3]+':'+match[4];
+      if(toSec(end)<=toSec(start)){alert('Конец урока должен быть позже начала.');return;}
+      setLessonTime(state.day,i,start,end);
+      renderList(); tick(); syncWidget();
+      if(localStorage.getItem('reminders_enabled')==='1') scheduleReminders();
     });
   });
 }
@@ -346,7 +387,7 @@ if(localStorage.getItem('reminders_enabled')==='1'){
   else reminderStatus.textContent='Уведомления включены, но для работы в фоне нужна поддержка Local Notifications в Android-сборке.';
 }
 
-renderTabs(); renderList(); tick(); setInterval(tick, 1000);
+renderTabs(); renderList(); tick(); syncWidget(); setInterval(tick, 1000);
 </script>
 </body>
 </html>
