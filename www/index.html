@@ -217,7 +217,7 @@ function renderList(){
 }
 
 function statusFor(sched, totalSec){
-  const arr = sched.map(l => ({...l, ss: toSec(l.s), es: toSec(l.e)}));
+  const arr = sched.map(function(l){ return {label:l.label, s:l.s, e:l.e, ss:toSec(l.s), es:toSec(l.e)}; });
   if(totalSec < arr[0].ss) return {type:'before', next: arr[0], left: arr[0].ss - totalSec};
   for(let i=0; i<arr.length; i++){
     const l = arr[i];
