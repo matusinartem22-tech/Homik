@@ -1,4 +1,4 @@
-package com.plates.numbers 
+package com.plates.numbers
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -6,76 +6,76 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import org.json.JSONObject
 import java.util.Calendar
 
 class ScheduleWidget : AppWidgetProvider() {
-
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (appWidgetId in appWidgetIds) {
-            updateWidget(context, appWidgetManager, appWidgetId)
-        }
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        ids.forEach { updateWidget(context, manager, it) }
     }
 
     companion object {
-        private fun updateWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
+        private fun updateWidget(context: Context, manager: AppWidgetManager, id: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
-
             val calendar = Calendar.getInstance()
-            val dayOfWeek = calendar.get(Calendar.DAY_OF_WEEK)
-            val currentTimeInMinutes = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+            val dayKey = calendar.get(Calendar.DAY_OF_WEEK).toString()
+            val now = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+            val raw = context.getSharedPreferences("schedule_widget", Context.MODE_PRIVATE)
+                .getString("schedule_json", "{}") ?: "{}"
 
-            var statusText = "Уроки закончились"
-            var timeText = "Отдыхайте 🎉"
-
-            val isMonThu = (dayOfWeek == Calendar.MONDAY || dayOfWeek == Calendar.THURSDAY)
-            val isTueWedFri = (dayOfWeek == Calendar.TUESDAY || dayOfWeek == Calendar.WEDNESDAY || dayOfWeek == Calendar.FRIDAY)
-
-            if (isMonThu || isTueWedFri) {
-                val lessons = if (isMonThu) {
-                    listOf(
-                        intArrayOf(11*60+35, 12*60+05, 0), intArrayOf(12*60+15, 12*60+45, 1),
-                        intArrayOf(12*60+55, 13*60+25, 2), intArrayOf(13*60+35, 14*60+05, 3),
-                        intArrayOf(14*60+15, 14*60+45, 99), intArrayOf(14*60+55, 15*60+25, 4),
-                        intArrayOf(15*60+35, 16*60+05, 5), intArrayOf(16*60+15, 16*60+45, 6)
-                    )
+            var status = "Расписание не заполнено"
+            var detail = "Откройте приложение и укажите предметы"
+            try {
+                val lessons = JSONObject(raw).optJSONArray(dayKey)
+                if (lessons == null || lessons.length() == 0) {
+                    status = if (calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY ||
+                        calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY) "Выходной" else "Уроков нет"
+                    detail = "Хорошего дня!"
                 } else {
-                    listOf(
-                        intArrayOf(10*60+55, 11*60+25, 0), intArrayOf(11*60+35, 12*60+05, 1),
-                        intArrayOf(12*60+15, 12*60+45, 2), intArrayOf(12*60+55, 13*60+25, 3),
-                        intArrayOf(13*60+35, 14*60+05, 4), intArrayOf(14*60+15, 14*60+45, 5),
-                        intArrayOf(14*60+55, 15*60+25, 6)
-                    )
-                }
-
-                for (lesson in lessons) {
-                    val start = lesson[0]
-                    val end = lesson[1]
-                    val num = lesson[2]
-                    val lessonName = if (num == 99) "Классный час" else "$num урок"
-
-                    if (currentTimeInMinutes in start until end) {
-                        statusText = "Сейчас: $lessonName"
-                        timeText = "До звонка: ${end - currentTimeInMinutes} мин"
-                        break
-                    } else if (currentTimeInMinutes in (start - 10) until start) {
-                        statusText = "Перемена"
-                        timeText = "До урока: ${start - currentTimeInMinutes} мин"
-                        break
+                    var found = false
+                    for (i in 0 until lessons.length()) {
+                        val lesson = lessons.getJSONObject(i)
+                        val startText = lesson.optString("start", "00:00")
+                        val endText = lesson.optString("end", "00:00")
+                        val startParts = startText.split(":")
+                        val endParts = endText.split(":")
+                        if (startParts.size != 2 || endParts.size != 2) continue
+                        val start = startParts[0].toInt() * 60 + startParts[1].toInt()
+                        val end = endParts[0].toInt() * 60 + endParts[1].toInt()
+                        val name = lesson.optString("name", lesson.optString("label", "Урок"))
+                        if (now in start until end) {
+                            status = "Сейчас: $name"
+                            detail = "До конца: ${end - now} мин."
+                            found = true
+                            break
+                        }
+                        if (now < start) {
+                            status = "Далее: $name"
+                            detail = "Начало в $startText · через ${start - now} мин."
+                            found = true
+                            break
+                        }
+                    }
+                    if (!found) {
+                        status = "Уроки закончились"
+                        detail = "Отдыхайте!"
                     }
                 }
-            } else {
-                statusText = "Выходной"
-                timeText = "Хороших выходных!"
+            } catch (_: Exception) {
+                status = "Откройте приложение"
+                detail = "Обновите расписание"
             }
 
-            views.setTextViewText(R.id.widget_status, statusText)
-            views.setTextViewText(R.id.widget_time, timeText)
-
+            views.setTextViewText(R.id.widget_status, status)
+            views.setTextViewText(R.id.widget_time, detail)
             val intent = Intent(context, MainActivity::class.java)
-            val pendingIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            views.setOnClickPendingIntent(R.id.widget_status, pendingIntent)
-
-            appWidgetManager.updateAppWidget(appWidgetId, views)
+            val pending = PendingIntent.getActivity(
+                context, 0, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_status, pending)
+            views.setOnClickPendingIntent(R.id.widget_time, pending)
+            manager.updateAppWidget(id, views)
         }
     }
 }
