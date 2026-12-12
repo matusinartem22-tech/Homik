@@ -129,6 +129,15 @@
     .lesson .num{flex-basis:34px;height:34px}
   }
 
+
+  .schedule-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px 3px;color:#d8c4ef;font-size:13px;font-weight:700}
+  .shift-pill{padding:6px 10px;border:1px solid var(--border);border-radius:999px;background:rgba(82,52,112,.35);color:#e6d4ff;font-size:11px;white-space:nowrap}
+  .reminders{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid var(--border);border-radius:16px;background:rgba(35,25,51,.76)}
+  .reminders strong{display:block;font-size:14px}.reminders small{display:block;color:var(--muted);font-size:12px;margin-top:4px;line-height:1.4}
+  .reminder-btn{border:0;border-radius:12px;padding:11px 15px;background:linear-gradient(135deg,#8152b3,#57377d);color:white;font:600 13px inherit;white-space:nowrap;cursor:pointer}
+  .reminder-btn:disabled{opacity:.55}
+  .reminder-status{font-size:11px;color:#b9a8ce;padding:0 4px;line-height:1.4}
+
 </style>
 </head>
 <body>
@@ -141,6 +150,9 @@
     <div class="clock" id="clock">--:--</div>
   </header>
   <nav class="tabs" id="tabs"></nav>
+  <div class="schedule-heading"><span id="scheduleTitle">Расписание на день</span><span class="shift-pill">Вторая смена</span></div>
+  <section class="reminders"><div><strong>Напоминания об уроках</strong><small>За 5 минут до начала и за 10 минут до конца каждого урока</small></div><button class="reminder-btn" id="reminderToggle" type="button">Включить</button></section>
+  <div class="reminder-status" id="reminderStatus">Уведомления выключены</div>
   <section class="now" id="now"></section>
   <section class="list" id="list"></section>
   <div class="hint">Нажмите на название предмета, чтобы отредактировать.<br>Названия сохраняются автоматически.</div>
@@ -187,6 +199,7 @@ function renderTabs(){
 
 function renderList(){
   const list = document.getElementById('list'); const sched = getSched(state.day); list.innerHTML = '';
+  document.getElementById('scheduleTitle').textContent = 'Расписание — ' + DAY_NAMES[state.day];
   if(!sched){ list.innerHTML = '<div class="off">Выходной 🌿</div>'; return; }
   sched.forEach((l,i) => {
     const row = document.createElement('div'); row.className = 'lesson'; row.dataset.i = i;
@@ -197,7 +210,7 @@ function renderList(){
   list.querySelectorAll('.name').forEach(el => {
     el.addEventListener('blur', () => {
       const i = +el.dataset.i; const v = el.innerText.replace(/\s+/g,' ').trim();
-      if(!v) el.innerHTML = ''; setLessonName(state.day, i, v);
+      if(!v) el.innerHTML = ''; setLessonName(state.day, i, v); if(localStorage.getItem('reminders_enabled')==='1') scheduleReminders();
     });
     el.addEventListener('keydown', e => {
       if(e.key === 'Enter'){ e.preventDefault(); el.blur(); }
@@ -256,6 +269,81 @@ function tick(){
   document.getElementById('clock').textContent = now.toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'});
   document.getElementById('dateline').textContent = DAY_NAMES[today] + ', ' + now.toLocaleDateString('ru-RU',{day:'numeric', month:'long'});
   updateNowCard(totalSec, today); updateListStatus(today, totalSec);
+}
+
+
+const reminderButton = document.getElementById('reminderToggle');
+const reminderStatus = document.getElementById('reminderStatus');
+const localNotifications = () => window.Capacitor?.Plugins?.LocalNotifications || null;
+const notificationText = (day, lesson, index, kind) => {
+  const subject = getLessonName(day, index) || labelName(lesson);
+  return kind === 'start'
+    ? {title:'Скоро урок!', body:`Через 5 минут начинается ${subject}. Подготовьтесь!`}
+    : {title:'Скоро звонок!', body:`До конца урока «${subject}» осталось 10 минут.`};
+};
+async function scheduleReminders(){
+  const plugin = localNotifications();
+  if(!plugin) {
+    reminderStatus.textContent = 'В приложении пока нет подключённого модуля фоновых уведомлений. После установки обновления напоминания будут работать и при закрытом приложении.';
+    return false;
+  }
+  const notifications = [];
+  const now = new Date();
+  for(let offset=0; offset<14; offset++){
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate()+offset);
+    const day = date.getDay(), sched = getSched(day);
+    if(!sched) continue;
+    sched.forEach((lesson,index)=>{
+      [['start',toSec(lesson.s)-300],['end',toSec(lesson.e)-600]].forEach(([kind,seconds])=>{
+        const at = new Date(date.getFullYear(),date.getMonth(),date.getDate(),Math.floor(seconds/3600),Math.floor(seconds%3600/60),0);
+        if(at <= now) return;
+        const copy=notificationText(day,lesson,index,kind);
+        notifications.push({id:((offset+1)*1000)+(index*2)+(kind==='end'?1:0),title:copy.title,body:copy.body, schedule:{at}, channelId:'lesson-reminders', smallIcon:'ic_launcher'});
+      });
+    });
+  }
+  try{
+    const pending = await plugin.getPending();
+    if(pending?.notifications?.length) await plugin.cancel({notifications:pending.notifications.map(n=>({id:n.id}))});
+    if(notifications.length) await plugin.schedule({notifications});
+    reminderStatus.textContent = `Напоминания включены: запланировано ${notifications.length} уведомлений на ближайшие 14 дней.`;
+    reminderButton.textContent='Выключить';
+    return true;
+  }catch(err){
+    reminderStatus.textContent='Не удалось запланировать уведомления. Проверьте разрешение на уведомления в настройках Android.';
+    return false;
+  }
+}
+async function toggleReminders(){
+  const enabled=localStorage.getItem('reminders_enabled')==='1';
+  const plugin=localNotifications();
+  if(enabled){
+    if(plugin){try{const p=await plugin.getPending();if(p?.notifications?.length) await plugin.cancel({notifications:p.notifications.map(n=>({id:n.id}))});}catch(e){}}
+    localStorage.removeItem('reminders_enabled');
+    reminderButton.textContent='Включить'; reminderStatus.textContent='Уведомления выключены'; return;
+  }
+  if(plugin){
+    try{
+      const permission=await plugin.requestPermissions();
+      if(permission.display!=='granted'){reminderStatus.textContent='Разрешите уведомления в настройках Android.';return;}
+      try{await plugin.createChannel({id:'lesson-reminders',name:'Напоминания об уроках',importance:5,description:'Напоминания о начале и окончании уроков'});}catch(e){}
+      localStorage.setItem('reminders_enabled','1');
+      await scheduleReminders();
+    }catch(e){reminderStatus.textContent='Не удалось включить уведомления.';}
+  }else if('Notification' in window){
+    const permission=await Notification.requestPermission();
+    if(permission==='granted'){
+      localStorage.setItem('reminders_enabled','1');
+      reminderButton.textContent='Выключить';
+      reminderStatus.textContent='Разрешение получено. Веб-уведомления доступны только пока приложение открыто; для фоновой работы нужна сборка Android с Local Notifications.';
+    }else reminderStatus.textContent='Разрешите уведомления в настройках браузера.';
+  }else reminderStatus.textContent='На этом устройстве уведомления недоступны.';
+}
+reminderButton.addEventListener('click',toggleReminders);
+if(localStorage.getItem('reminders_enabled')==='1'){
+  reminderButton.textContent='Выключить';
+  if(localNotifications()) scheduleReminders();
+  else reminderStatus.textContent='Уведомления включены, но для работы в фоне нужна поддержка Local Notifications в Android-сборке.';
 }
 
 renderTabs(); renderList(); tick(); setInterval(tick, 1000);
