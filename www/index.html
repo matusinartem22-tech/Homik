@@ -64,6 +64,11 @@
   .lesson.past{opacity:.45}
   .off{text-align:center;color:var(--muted);padding:40px 0;font-size:15px}
   .hint{text-align:center;font-size:11px;color:#5c4b73;padding:4px 0 10px;line-height:1.5}
+  .notify-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 15px;border:1px solid var(--border);border-radius:16px;background:rgba(35,25,51,.82)}
+  .notify-copy{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .notify-copy strong{font-size:14px}.notify-copy span{font-size:12px;color:var(--muted)}
+  .notify-btn{border:0;border-radius:12px;padding:10px 14px;background:linear-gradient(135deg,#8152b3,#57377d);color:white;font:600 13px inherit;white-space:nowrap;cursor:pointer}
+  .notify-btn:disabled{opacity:.6}
   @media (max-width:400px){
     .lesson .num{flex-basis:32px;height:32px;font-size:12px}
     .now-title{font-size:17px}
@@ -143,6 +148,10 @@
   <nav class="tabs" id="tabs"></nav>
   <section class="now" id="now"></section>
   <section class="list" id="list"></section>
+  <section class="notify-card" aria-label="Уведомления">
+    <div class="notify-copy"><strong>Напоминания об уроках</strong><span id="notifyStatus">Уведомления выключены</span></div>
+    <button class="notify-btn" id="notifyButton" type="button">Включить</button>
+  </section>
   <div class="hint">Нажмите на название предмета, чтобы отредактировать.<br>Названия сохраняются автоматически.</div>
 </div>
 
@@ -169,8 +178,20 @@ const toSec = t => { const [h,m]=t.split(':').map(Number); return h*3600+m*60; }
 const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = sec => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60; const mm = String(m).padStart(2,'0'), ss = String(s).padStart(2,'0'); return h>0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`; };
 const labelName = l => l.label==='КЧ' ? 'Классный час' : l.label+' урок';
-const getLessonName = (d,i) => localStorage.getItem('nm_'+d+'_'+i) || '';
-const setLessonName = (d,i,v) => v ? localStorage.setItem('nm_'+d+'_'+i, v) : localStorage.removeItem('nm_'+d+'_'+i);
+// Safe storage: Android WebView may deny localStorage in some configurations.
+function storageGet(key){
+  try { return window.localStorage ? window.localStorage.getItem(key) : null; }
+  catch(error) { console.warn('localStorage недоступен', error); return null; }
+}
+function storageSet(key, value){
+  try {
+    if (!window.localStorage) return;
+    if (value) window.localStorage.setItem(key, value);
+    else window.localStorage.removeItem(key);
+  } catch(error) { console.warn('Не удалось сохранить предмет', error); }
+}
+const getLessonName = (d,i) => storageGet('nm_'+d+'_'+i) || '';
+const setLessonName = (d,i,v) => storageSet('nm_'+d+'_'+i, v);
 const todayReal = new Date().getDay();
 const state = { day: (todayReal>=1 && todayReal<=5) ? todayReal : 1 };
 
@@ -198,6 +219,7 @@ function renderList(){
     el.addEventListener('blur', () => {
       const i = +el.dataset.i; const v = el.innerText.replace(/\s+/g,' ').trim();
       if(!v) el.innerHTML = ''; setLessonName(state.day, i, v);
+      if(document.getElementById('notifyButton').textContent.includes('Включено')) configureLessonNotifications();
     });
     el.addEventListener('keydown', e => {
       if(e.key === 'Enter'){ e.preventDefault(); el.blur(); }
@@ -207,7 +229,7 @@ function renderList(){
 }
 
 function statusFor(sched, totalSec){
-  const arr = sched.map(l => ({...l, ss: toSec(l.s), es: toSec(l.e)}));
+  const arr = sched.map(function(l){ return {label:l.label, s:l.s, e:l.e, ss:toSec(l.s), es:toSec(l.e)}; });
   if(totalSec < arr[0].ss) return {type:'before', next: arr[0], left: arr[0].ss - totalSec};
   for(let i=0; i<arr.length; i++){
     const l = arr[i];
@@ -251,6 +273,62 @@ function updateListStatus(today, totalSec){
   });
 }
 
+
+// Локальные уведомления Android: напоминание за 5 минут до урока
+// и отдельное предупреждение за 10 минут до его окончания.
+const LocalNotifications = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+const NOTIFY_IDS = [];
+function lessonTitle(day, lesson, index){
+  const custom = getLessonName(day, index);
+  return custom || (lesson.label === 'КЧ' ? 'Классный час' : lesson.label + ' урок');
+}
+async function configureLessonNotifications(){
+  const status = document.getElementById('notifyStatus');
+  const button = document.getElementById('notifyButton');
+  if(!LocalNotifications){
+    status.textContent = 'Обновите приложение, чтобы включить уведомления';
+    button.disabled = true;
+    return;
+  }
+  button.disabled = true;
+  try {
+    let permission = await LocalNotifications.checkPermissions();
+    if(permission.display !== 'granted') permission = await LocalNotifications.requestPermissions();
+    if(permission.display !== 'granted'){
+      status.textContent = 'Разрешите уведомления в настройках Android';
+      return;
+    }
+    await LocalNotifications.cancel({notifications: NOTIFY_IDS.map(id => ({id}))});
+    NOTIFY_IDS.length = 0;
+    let id = 21000;
+    for(const day of WEEK){
+      const schedule = getSched(day);
+      schedule.forEach(async (lesson, index) => {
+        const [sh, sm] = lesson.s.split(':').map(Number);
+        const [eh, em] = lesson.e.split(':').map(Number);
+        const weekday = day + 1; // Capacitor: Sunday=1 ... Saturday=7
+        const name = lessonTitle(day, lesson, index);
+        const before = new Date(2000,0,2,sh,sm);
+        before.setMinutes(before.getMinutes()-5);
+        const endAlert = new Date(2000,0,2,eh,em);
+        endAlert.setMinutes(endAlert.getMinutes()-10);
+        const beforeId = id++, endId = id++;
+        NOTIFY_IDS.push(beforeId,endId);
+        // Повтор каждую неделю в соответствующий день.
+        await LocalNotifications.schedule({notifications:[
+          {id:beforeId,title:'Пора готовиться к уроку 📚',body:'Через 5 минут: '+name+'. Открой учебник и подготовься.',schedule:{on:{weekday,hour:before.getHours(),minute:before.getMinutes()},repeats:true},smallIcon:'ic_launcher'},
+          {id:endId,title:'До конца урока 10 минут ⏳',body:'Скоро звонок. Заверши задание по предмету: '+name+'.',schedule:{on:{weekday,hour:endAlert.getHours(),minute:endAlert.getMinutes()},repeats:true},smallIcon:'ic_launcher'}
+        ]});
+      });
+    }
+    status.textContent = 'Включено: подготовка за 5 мин и звонок за 10 мин до конца';
+    button.textContent = 'Включено ✓';
+  } catch(error) {
+    console.error('Не удалось настроить уведомления', error);
+    status.textContent = 'Не удалось включить. Проверьте разрешения Android.';
+  } finally { button.disabled = false; }
+}
+document.getElementById('notifyButton').addEventListener('click', configureLessonNotifications);
 function tick(){
   const now = new Date(); const totalSec = now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds(); const today = now.getDay();
   document.getElementById('clock').textContent = now.toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'});
@@ -258,7 +336,18 @@ function tick(){
   updateNowCard(totalSec, today); updateListStatus(today, totalSec);
 }
 
-renderTabs(); renderList(); tick(); setInterval(tick, 1000);
+// Initialize each part independently so one WebView/storage error cannot blank the whole screen.
+function showAppError(error){
+  console.error('Ошибка запуска расписания', error);
+  const list = document.getElementById('list');
+  if (list) list.innerHTML = '<div class="off">Не удалось загрузить расписание. Закройте и снова откройте приложение.</div>';
+}
+try { renderTabs(); } catch(error) { showAppError(error); }
+try { renderList(); } catch(error) { showAppError(error); }
+try { tick(); setInterval(tick, 1000); } catch(error) { showAppError(error); }
+window.addEventListener('error', function(event){
+  showAppError(event.error || event.message || 'Неизвестная ошибка');
+});
 </script>
 </body>
 </html>
