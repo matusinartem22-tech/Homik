@@ -29,7 +29,7 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Inject live home-screen widget and native bridge
+      - name: Inject native widget and notification permission
         run: |
           mkdir -p android/app/src/main/res/layout
           mkdir -p android/app/src/main/res/xml
@@ -39,44 +39,61 @@ jobs:
           cp widget-files/widget_schedule.xml android/app/src/main/res/layout/
           cp widget-files/widget_info.xml android/app/src/main/res/xml/
           cp widget-files/widget_bg.xml android/app/src/main/res/drawable/
-          cp widget-files/ScheduleWidget.kt android/app/src/main/java/com/plates/numbers/
-          cp widget-files/ScheduleWidgetPlugin.kt android/app/src/main/java/com/plates/numbers/
+          cp widget-files/ScheduleWidget.java android/app/src/main/java/com/plates/numbers/
+          cp widget-files/ScheduleWidgetPlugin.java android/app/src/main/java/com/plates/numbers/
+          cp widget-files/MainActivity.java android/app/src/main/java/com/plates/numbers/MainActivity.java
 
-          node <<'NODE'
-          const fs = require('fs');
-          const manifestPath = 'android/app/src/main/AndroidManifest.xml';
-          let manifest = fs.readFileSync(manifestPath, 'utf8');
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
 
-          if (!manifest.includes('android.permission.POST_NOTIFICATIONS')) {
-            manifest = manifest.replace('<application', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application');
-          }
+          ANDROID = 'http://schemas.android.com/apk/res/android'
+          ET.register_namespace('android', ANDROID)
+          path = 'android/app/src/main/AndroidManifest.xml'
+          tree = ET.parse(path)
+          root = tree.getroot()
 
-          if (!manifest.includes('android:name=".ScheduleWidget"')) {
-            const receiver = '        <receiver android:name=".ScheduleWidget" android:exported="true" android:label="Расписание"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" /></receiver>\n';
-            manifest = manifest.replace('</application>', receiver + '    </application>');
-          }
-          fs.writeFileSync(manifestPath, manifest);
+          permission = 'android.permission.POST_NOTIFICATIONS'
+          if not any(node.get('{' + ANDROID + '}name') == permission for node in root.findall('uses-permission')):
+              root.insert(0, ET.Element('uses-permission', {'{' + ANDROID + '}name': permission}))
 
-          const mainPath = 'android/app/src/main/java/com/plates/numbers/MainActivity.java';
-          let main = fs.readFileSync(mainPath, 'utf8');
-          if (!main.includes('ScheduleWidgetPlugin')) {
-            main = main.replace(
-              'public class MainActivity extends BridgeActivity {',
-              'public class MainActivity extends BridgeActivity {\\n    @Override\\n    public void onCreate(android.os.Bundle savedInstanceState) {\\n        registerPlugin(ScheduleWidgetPlugin.class);\\n        super.onCreate(savedInstanceState);\\n    }'
-            );
-            fs.writeFileSync(mainPath, main);
-          }
-          NODE
+          app = root.find('application')
+          if app is None:
+              raise SystemExit('AndroidManifest.xml has no application element')
+
+          receiver = None
+          for node in app.findall('receiver'):
+              if node.get('{' + ANDROID + '}name') == '.ScheduleWidget':
+                  receiver = node
+                  break
+
+          if receiver is None:
+              receiver = ET.SubElement(app, 'receiver', {
+                  '{' + ANDROID + '}name': '.ScheduleWidget',
+                  '{' + ANDROID + '}exported': 'true',
+                  '{' + ANDROID + '}label': 'Расписание'
+              })
+              intent = ET.SubElement(receiver, 'intent-filter')
+              ET.SubElement(intent, 'action', {
+                  '{' + ANDROID + '}name': 'android.appwidget.action.APPWIDGET_UPDATE'
+              })
+              ET.SubElement(receiver, 'meta-data', {
+                  '{' + ANDROID + '}name': 'android.appwidget.provider',
+                  '{' + ANDROID + '}resource': '@xml/widget_info'
+              })
+
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          print('Android notification permission and widget receiver configured.')
+          PY
 
       - name: Validate HTML, JSON and Android resources
         run: |
           node <<'NODE'
           const fs = require('fs');
           const html = fs.readFileSync('www/index.html', 'utf8');
-          const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]
+          const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
             .map(match => match[1]).filter(source => source.trim());
           if (scripts.length === 0) throw new Error('No inline application JavaScript found');
-          fs.writeFileSync('/tmp/homik-inline.js', scripts.join('\\n'));
+          fs.writeFileSync('/tmp/homik-inline.js', scripts.join('\n'));
           JSON.parse(fs.readFileSync('package.json', 'utf8'));
           const config = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
           if (config.appId !== 'com.plates.numbers') throw new Error('Unexpected Capacitor appId');
