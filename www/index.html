@@ -34,6 +34,8 @@
   .tab{flex:1 0 auto;min-width:54px;padding:9px 10px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-weight:600;font-size:14px;cursor:pointer;transition:.15s;text-align:center;font-family:inherit}
   .tab.active{background:linear-gradient(180deg,#4a2f70,#301f4a);color:#fff;border-color:#6b45a3;box-shadow:0 6px 18px -8px var(--accent)}
   .tab.today::after{content:"";display:block;width:5px;height:5px;border-radius:50%;background:var(--green);margin:3px auto -2px}
+  .notify{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--card)}
+  .notify strong{display:block;font-size:15px}.notify small{display:block;color:var(--muted);margin-top:4px;font-size:12px}.notify button{border:0;border-radius:13px;padding:12px 18px;background:linear-gradient(135deg,#8152b3,#57377d);color:white;font:600 14px inherit;cursor:pointer;white-space:nowrap}
   .now{border-radius:16px;padding:16px;border:1px solid var(--border);background:linear-gradient(180deg,var(--card2),var(--card));position:relative;overflow:hidden}
   .now::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--muted)}
   .now.active::before{background:var(--green); box-shadow: 0 0 10px var(--green);}
@@ -142,6 +144,7 @@
   </header>
   <nav class="tabs" id="tabs"></nav>
   <section class="now" id="now"></section>
+  <section class="notify"><div><strong>Напоминания об уроках</strong><small id="notify-status">Уведомления выключены</small></div><button id="notify-toggle" type="button">Включить</button></section>
   <section class="list" id="list"></section>
   <div class="hint">Нажмите на название предмета, чтобы отредактировать.<br>Названия сохраняются автоматически.</div>
 </div>
@@ -172,7 +175,7 @@ const labelName = l => l.label==='КЧ' ? 'Классный час' : l.label+' 
 const getLessonName = (d,i) => localStorage.getItem('nm_'+d+'_'+i) || '';
 const setLessonName = (d,i,v) => v ? localStorage.setItem('nm_'+d+'_'+i, v) : localStorage.removeItem('nm_'+d+'_'+i);
 const todayReal = new Date().getDay();
-const state = { day: (todayReal>=1 && todayReal<=5) ? todayReal : 1 };
+const state = { day: (todayReal>=1 && todayReal<=5) ? todayReal : 1, notifications:false };
 
 function renderTabs(){
   const tabs = document.getElementById('tabs'); const t = new Date().getDay(); tabs.innerHTML = '';
@@ -198,6 +201,7 @@ function renderList(){
     el.addEventListener('blur', () => {
       const i = +el.dataset.i; const v = el.innerText.replace(/\s+/g,' ').trim();
       if(!v) el.innerHTML = ''; setLessonName(state.day, i, v);
+      if(state.notifications) scheduleLessonNotifications();
     });
     el.addEventListener('keydown', e => {
       if(e.key === 'Enter'){ e.preventDefault(); el.blur(); }
@@ -259,6 +263,55 @@ function tick(){
 }
 
 renderTabs(); renderList(); tick(); setInterval(tick, 1000);
+// Local Android notifications through Capacitor Local Notifications.
+const LOCAL_PLUGIN = window.Capacitor?.Plugins?.LocalNotifications;
+const NOTIFY_BASE = 410000000;
+function subjectFor(day,index,lesson){ return getLessonName(day,index) || labelName(lesson); }
+function upcomingNotificationItems(){
+  const now=new Date(), items=[];
+  for(let offset=0;offset<14;offset++){
+    const date=new Date(now.getFullYear(),now.getMonth(),now.getDate()+offset), day=date.getDay(), sched=getSched(day);
+    if(!sched) continue;
+    sched.forEach((lesson,index)=>{
+      const subject=subjectFor(day,index,lesson);
+      const start=new Date(date.getFullYear(),date.getMonth(),date.getDate(),...lesson.s.split(':').map(Number));
+      const end=new Date(date.getFullYear(),date.getMonth(),date.getDate(),...lesson.e.split(':').map(Number));
+      const id=NOTIFY_BASE+offset*100+index*2, beforeStart=new Date(start.getTime()-300000), beforeEnd=new Date(end.getTime()-600000);
+      if(beforeStart>now) items.push({id:id,title:'Скоро урок',body:'Через 5 минут начинается '+subject+'. Подготовьтесь!',at:beforeStart});
+      if(beforeEnd>now) items.push({id:id+1,title:'Скоро звонок',body:'До конца урока «'+subject+'» осталось 10 минут.',at:beforeEnd});
+    });
+  }
+  return items;
+}
+function setNotifyStatus(value){ document.getElementById('notify-status').textContent=value; document.getElementById('notify-toggle').textContent=state.notifications?'Выключить':'Включить'; }
+async function scheduleLessonNotifications(){
+  if(!state.notifications) return;
+  const items=upcomingNotificationItems();
+  if(!LOCAL_PLUGIN){ setNotifyStatus('Включены только пока приложение открыто'); return; }
+  try{
+    const pending=await LOCAL_PLUGIN.getPending();
+    const old=(pending.notifications||[]).filter(n=>n.id>=NOTIFY_BASE&&n.id<NOTIFY_BASE+1400).map(n=>({id:n.id}));
+    if(old.length) await LOCAL_PLUGIN.cancel({notifications:old});
+    if(items.length) await LOCAL_PLUGIN.schedule({notifications:items.map(n=>({id:n.id,title:n.title,body:n.body,schedule:{at:n.at,allowWhileIdle:true}}))});
+    setNotifyStatus('Включены · уведомления запланированы');
+  }catch(error){ console.warn('Notifications error',error); setNotifyStatus('Не удалось запланировать уведомления'); }
+}
+document.getElementById('notify-toggle').addEventListener('click',async()=>{
+  if(state.notifications){
+    state.notifications=false;
+    if(LOCAL_PLUGIN){ try{ const p=await LOCAL_PLUGIN.getPending(); const ids=(p.notifications||[]).filter(n=>n.id>=NOTIFY_BASE&&n.id<NOTIFY_BASE+1400).map(n=>({id:n.id})); if(ids.length) await LOCAL_PLUGIN.cancel({notifications:ids}); }catch(e){console.warn(e);} }
+    setNotifyStatus('Уведомления выключены'); return;
+  }
+  if(LOCAL_PLUGIN){
+    try{ let p=await LOCAL_PLUGIN.checkPermissions(); if(p.display!=='granted') p=await LOCAL_PLUGIN.requestPermissions();
+      if(p.display!=='granted'){setNotifyStatus('Разрешите уведомления в Android');return;}
+      state.notifications=true; await scheduleLessonNotifications();
+    }catch(e){console.warn(e);setNotifyStatus('Не удалось включить уведомления');}
+  }else if('Notification' in window){
+    const p=await Notification.requestPermission(); state.notifications=p==='granted';
+    setNotifyStatus(state.notifications?'Работают, пока приложение открыто':'Разрешите уведомления в браузере');
+  }else setNotifyStatus('Нужна Android-сборка с Local Notifications');
+});
 </script>
 </body>
 </html>
