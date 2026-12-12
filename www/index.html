@@ -346,7 +346,8 @@ async function scheduleReminders(){
   }
   try{
     const pending = await plugin.getPending();
-    if(pending?.notifications?.length) await plugin.cancel({notifications:pending.notifications.map(n=>({id:n.id}))});
+    const ownIds=(pending?.notifications||[]).filter(n=>Number(n.id)>=1000 && Number(n.id)<15000).map(n=>({id:n.id}));
+    if(ownIds.length) await plugin.cancel({notifications:ownIds});
     if(notifications.length) await plugin.schedule({notifications});
     reminderStatus.textContent = `Напоминания включены: запланировано ${notifications.length} уведомлений на ближайшие 14 дней.`;
     reminderButton.textContent='Выключить';
@@ -360,7 +361,7 @@ async function toggleReminders(){
   const enabled=localStorage.getItem('reminders_enabled')==='1';
   const plugin=localNotifications();
   if(enabled){
-    if(plugin){try{const p=await plugin.getPending();if(p?.notifications?.length) await plugin.cancel({notifications:p.notifications.map(n=>({id:n.id}))});}catch(e){}}
+    if(plugin){try{const p=await plugin.getPending();const ownIds=(p?.notifications||[]).filter(n=>Number(n.id)>=1000 && Number(n.id)<15000).map(n=>({id:n.id}));if(ownIds.length) await plugin.cancel({notifications:ownIds});}catch(e){}}
     localStorage.removeItem('reminders_enabled');
     reminderButton.textContent='Включить'; reminderStatus.textContent='Уведомления выключены'; return;
   }
