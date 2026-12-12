@@ -11,18 +11,18 @@
         android:id="@+id/widget_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="МОЁ РАСПИСАНИЕ  ·  2 СМЕНА"
+        android:text="МОЁ РАСПИСАНИЕ · 2 СМЕНА"
         android:textColor="#D0A2FF"
         android:textSize="11sp"
-        android:textStyle="bold"
-        android:letterSpacing="0.07" />
+        android:textStyle="bold" />
 
-    <View
-        android:layout_width="34dp"
-        android:layout_height="3dp"
-        android:layout_marginTop="7dp"
-        android:layout_marginBottom="7dp"
-        android:background="#B879F5" />
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp"
+        android:background="#B879F5"
+        android:text="" />
 
     <TextView
         android:id="@+id/widget_status"
