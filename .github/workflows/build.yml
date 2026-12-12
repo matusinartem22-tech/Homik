@@ -23,7 +23,38 @@ jobs:
 
       - name: Install dependencies
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications @babel/core @babel/preset-env
+          node <<'NODE'
+          const fs = require('fs');
+          const babel = require('@babel/core');
+          const file = 'www/index.html';
+          let html = fs.readFileSync(file, 'utf8');
+          html = html.replace(/<script>([\\s\\S]*?)<\\/script>/i, (_, source) => {
+            const polyfills = `
+          if (!String.prototype.padStart) {
+            String.prototype.padStart = function (len, fill) {
+              var s = String(this), f = fill || ' ';
+              while (s.length < len) s = f + s;
+              return s;
+            };
+          }
+          if (!NodeList.prototype.forEach) {
+            NodeList.prototype.forEach = Array.prototype.forEach;
+          }
+          if (!String.prototype.includes) {
+            String.prototype.includes = function (s) { return this.indexOf(s) !== -1; };
+          }
+          `;
+            const result = babel.transformSync(polyfills + source, {
+              presets: [[require.resolve('@babel/preset-env'), { targets: { android: '4.4' }, modules: false }]],
+              comments: true,
+              compact: false
+            });
+            return '<script>\\n' + result.code + '\\n</script>';
+          });
+          fs.writeFileSync(file, html);
+          console.log('Transpiled app JavaScript for legacy Android WebView');
+          NODE
           npx cap add android
           npx cap sync
 
@@ -33,17 +64,15 @@ jobs:
           mkdir -p android/app/src/main/res/xml
           mkdir -p android/app/src/main/res/drawable
           mkdir -p android/app/src/main/java/com/plates/numbers
-          
           cp widget-files/widget_schedule.xml android/app/src/main/res/layout/
           cp widget-files/widget_info.xml android/app/src/main/res/xml/
           cp widget-files/widget_bg.xml android/app/src/main/res/drawable/
           cp widget-files/ScheduleWidget.kt android/app/src/main/java/com/plates/numbers/
-          
           node -e "
             const fs = require('fs');
             const path = 'android/app/src/main/AndroidManifest.xml';
             let manifest = fs.readFileSync(path, 'utf8');
-            const receiver = '<receiver android:name=\".ScheduleWidget\" android:exported=\"true\" android:label=\"Расписание\"><intent-filter><action android:name=\"android.appwidget.action.APPWIDGET_UPDATE\" /></intent-filter><meta-data android:name=\"android.appwidget.provider\" android:resource=\"@xml/widget_info\" /></receiver>\n</application>';
+            const receiver = '<receiver android:name=\".ScheduleWidget\" android:exported=\"true\" android:label=\"Расписание\"><intent-filter><action android:name=\"android.appwidget.action.APPWIDGET_UPDATE\" /></intent-filter><meta-data android:name=\"android.appwidget.provider\" android:resource=\"@xml/widget_info\" /></receiver>\\n</application>';
             manifest = manifest.replace('</application>', receiver);
             fs.writeFileSync(path, manifest);
           "
@@ -58,9 +87,6 @@ jobs:
         run: |
           cat > android/maven-mirror.init.gradle <<'EOF'
           import org.gradle.api.artifacts.repositories.MavenArtifactRepository
-
-          // Replace the default Maven Central endpoint rather than merely
-          // adding a mirror alongside it (the default endpoint was returning 429).
           gradle.projectsEvaluated {
             allprojects {
               repositories.each { repo ->
