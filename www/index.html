@@ -206,7 +206,8 @@ function renderList(){
   list.querySelectorAll('.name').forEach(el => {
     el.addEventListener('blur', () => {
       const i = +el.dataset.i; const v = el.innerText.replace(/\s+/g,' ').trim();
-      if(!v) el.innerHTML = ''; setLessonName(state.day, i, v);\n      if(document.getElementById('notifyButton').textContent.includes('Включено')) configureLessonNotifications();
+      if(!v) el.innerHTML = ''; setLessonName(state.day, i, v);
+      if(document.getElementById('notifyButton').textContent.includes('Включено')) configureLessonNotifications();
     });
     el.addEventListener('keydown', e => {
       if(e.key === 'Enter'){ e.preventDefault(); el.blur(); }
