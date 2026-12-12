@@ -302,7 +302,7 @@ async function configureLessonNotifications(){
         const beforeId = id++, endId = id++;
         NOTIFY_IDS.push(beforeId,endId);
         // Повтор каждую неделю в соответствующий день.
-        LocalNotifications.schedule({notifications:[
+        await LocalNotifications.schedule({notifications:[
           {id:beforeId,title:'Пора готовиться к уроку 📚',body:'Через 5 минут: '+name+'. Открой учебник и подготовься.',schedule:{on:{weekday,hour:before.getHours(),minute:before.getMinutes()},repeats:true},smallIcon:'ic_launcher'},
           {id:endId,title:'До конца урока 10 минут ⏳',body:'Скоро звонок. Заверши задание по предмету: '+name+'.',schedule:{on:{weekday,hour:endAlert.getHours(),minute:endAlert.getMinutes()},repeats:true},smallIcon:'ic_launcher'}
         ]});
