@@ -54,10 +54,17 @@ jobs:
       - name: Configure Maven Central mirror
         run: |
           cat > android/maven-mirror.init.gradle <<'EOF'
-          allprojects {
-            repositories {
-              maven {
-                url = uri('https://maven-central.storage-download.googleapis.com/maven2')
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          // Replace the default Maven Central endpoint rather than merely
+          // adding a mirror alongside it (the default endpoint was returning 429).
+          gradle.projectsEvaluated {
+            allprojects {
+              repositories.each { repo ->
+                if (repo instanceof MavenArtifactRepository &&
+                    repo.url.toString().contains('repo.maven.apache.org')) {
+                  repo.setUrl(uri('https://maven-central.storage-download.googleapis.com/maven2'))
+                }
               }
             }
           }
