@@ -340,7 +340,7 @@ async function scheduleReminders(){
         const at = new Date(date.getFullYear(),date.getMonth(),date.getDate(),Math.floor(seconds/3600),Math.floor(seconds%3600/60),0);
         if(at <= now) return;
         const copy=notificationText(day,lesson,index,kind);
-        notifications.push({id:((offset+1)*1000)+(index*2)+(kind==='end'?1:0),title:copy.title,body:copy.body, schedule:{at}, channelId:'lesson-reminders', smallIcon:'ic_launcher'});
+        notifications.push({id:((offset+1)*1000)+(index*2)+(kind==='end'?1:0),title:copy.title,body:copy.body, schedule:{at}, channelId:'lesson-reminders'});
       });
     });
   }
@@ -369,6 +369,17 @@ async function toggleReminders(){
     try{
       const permission=await plugin.requestPermissions();
       if(permission.display!=='granted'){reminderStatus.textContent='Разрешите уведомления в настройках Android.';return;}
+      if(typeof plugin.checkExactNotificationSetting==='function' && typeof plugin.changeExactNotificationSetting==='function'){
+        const exact=await plugin.checkExactNotificationSetting();
+        if(exact.exact_alarm!=='granted'){
+          reminderStatus.textContent='Для точных напоминаний Android попросит разрешить будильники и напоминания. Включите доступ и вернитесь в приложение.';
+          const changed=await plugin.changeExactNotificationSetting();
+          if(changed.exact_alarm!=='granted'){
+            reminderStatus.textContent='Точные напоминания не разрешены. Включите «Будильники и напоминания» в настройках приложения.';
+            return;
+          }
+        }
+      }
       try{await plugin.createChannel({id:'lesson-reminders',name:'Напоминания об уроках',importance:5,description:'Напоминания о начале и окончании уроков'});}catch(e){}
       localStorage.setItem('reminders_enabled','1');
       await scheduleReminders();
