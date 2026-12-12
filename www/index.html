@@ -303,7 +303,7 @@ async function configureLessonNotifications(){
     let id = 21000;
     for(const day of WEEK){
       const schedule = getSched(day);
-      schedule.forEach((lesson, index) => {
+      schedule.forEach(async (lesson, index) => {
         const [sh, sm] = lesson.s.split(':').map(Number);
         const [eh, em] = lesson.e.split(':').map(Number);
         const weekday = day + 1; // Capacitor: Sunday=1 ... Saturday=7
