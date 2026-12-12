@@ -52,9 +52,12 @@ jobs:
           tree = ET.parse(path)
           root = tree.getroot()
 
-          permission = 'android.permission.POST_NOTIFICATIONS'
-          if not any(node.get('{' + ANDROID + '}name') == permission for node in root.findall('uses-permission')):
-              root.insert(0, ET.Element('uses-permission', {'{' + ANDROID + '}name': permission}))
+          for permission in [
+              'android.permission.POST_NOTIFICATIONS',
+              'android.permission.SCHEDULE_EXACT_ALARM'
+          ]:
+              if not any(node.get('{' + ANDROID + '}name') == permission for node in root.findall('uses-permission')):
+                  root.insert(0, ET.Element('uses-permission', {'{' + ANDROID + '}name': permission}))
 
           app = root.find('application')
           if app is None:
