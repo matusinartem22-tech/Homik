@@ -178,8 +178,20 @@ const toSec = t => { const [h,m]=t.split(':').map(Number); return h*3600+m*60; }
 const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = sec => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60; const mm = String(m).padStart(2,'0'), ss = String(s).padStart(2,'0'); return h>0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`; };
 const labelName = l => l.label==='КЧ' ? 'Классный час' : l.label+' урок';
-const getLessonName = (d,i) => localStorage.getItem('nm_'+d+'_'+i) || '';
-const setLessonName = (d,i,v) => v ? localStorage.setItem('nm_'+d+'_'+i, v) : localStorage.removeItem('nm_'+d+'_'+i);
+// Safe storage: Android WebView may deny localStorage in some configurations.
+function storageGet(key){
+  try { return window.localStorage ? window.localStorage.getItem(key) : null; }
+  catch(error) { console.warn('localStorage недоступен', error); return null; }
+}
+function storageSet(key, value){
+  try {
+    if (!window.localStorage) return;
+    if (value) window.localStorage.setItem(key, value);
+    else window.localStorage.removeItem(key);
+  } catch(error) { console.warn('Не удалось сохранить предмет', error); }
+}
+const getLessonName = (d,i) => storageGet('nm_'+d+'_'+i) || '';
+const setLessonName = (d,i,v) => storageSet('nm_'+d+'_'+i, v);
 const todayReal = new Date().getDay();
 const state = { day: (todayReal>=1 && todayReal<=5) ? todayReal : 1 };
 
@@ -324,7 +336,18 @@ function tick(){
   updateNowCard(totalSec, today); updateListStatus(today, totalSec);
 }
 
-renderTabs(); renderList(); tick(); setInterval(tick, 1000);
+// Initialize each part independently so one WebView/storage error cannot blank the whole screen.
+function showAppError(error){
+  console.error('Ошибка запуска расписания', error);
+  const list = document.getElementById('list');
+  if (list) list.innerHTML = '<div class="off">Не удалось загрузить расписание. Закройте и снова откройте приложение.</div>';
+}
+try { renderTabs(); } catch(error) { showAppError(error); }
+try { renderList(); } catch(error) { showAppError(error); }
+try { tick(); setInterval(tick, 1000); } catch(error) { showAppError(error); }
+window.addEventListener('error', function(event){
+  showAppError(event.error || event.message || 'Неизвестная ошибка');
+});
 </script>
 </body>
 </html>
