@@ -40,7 +40,7 @@ class ScheduleWidget : AppWidgetProvider() {
                     )
                 } else {
                     listOf(
-                        intArrayOf(10*60+15, 10*60+45, 0), intArrayOf(10*60+55, 11*60+25, 1),
+                        intArrayOf(10*60+55, 11*60+25, 0), intArrayOf(10*60+55, 11*60+25, 1),
                         intArrayOf(11*60+35, 12*60+05, 2), intArrayOf(12*60+15, 12*60+45, 3),
                         intArrayOf(12*60+55, 13*60+25, 4), intArrayOf(13*60+35, 14*60+05, 5),
                         intArrayOf(14*60+15, 14*60+45, 6)
