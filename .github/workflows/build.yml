@@ -15,40 +15,58 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 18
-
-      - name: Install dependencies
-        run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap add android
-          npx cap sync
-
-      - name: Inject Widget Files
-        run: |
-          mkdir -p android/app/src/main/res/layout
-          mkdir -p android/app/src/main/res/xml
-          mkdir -p android/app/src/main/res/drawable
-          mkdir -p android/app/src/main/java/com/plates/numbers
-          
-          cp widget-files/widget_schedule.xml android/app/src/main/res/layout/
-          cp widget-files/widget_info.xml android/app/src/main/res/xml/
-          cp widget-files/widget_bg.xml android/app/src/main/res/drawable/
-          cp widget-files/ScheduleWidget.kt android/app/src/main/java/com/plates/numbers/
-          
-          node -e "
-            const fs = require('fs');
-            const path = 'android/app/src/main/AndroidManifest.xml';
-            let manifest = fs.readFileSync(path, 'utf8');
-            const receiver = '<receiver android:name=\".ScheduleWidget\" android:exported=\"true\" android:label=\"Расписание\"><intent-filter><action android:name=\"android.appwidget.action.APPWIDGET_UPDATE\" /></intent-filter><meta-data android:name=\"android.appwidget.provider\" android:resource=\"@xml/widget_info\" /></receiver>\n</application>';
-            manifest = manifest.replace('</application>', receiver);
-            fs.writeFileSync(path, manifest);
-          "
+          node-version: 20
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
+
+      - name: Install dependencies and generate Android project
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Inject live home-screen widget and native bridge
+        run: |
+          mkdir -p android/app/src/main/res/layout
+          mkdir -p android/app/src/main/res/xml
+          mkdir -p android/app/src/main/res/drawable
+          mkdir -p android/app/src/main/java/com/plates/numbers
+
+          cp widget-files/widget_schedule.xml android/app/src/main/res/layout/
+          cp widget-files/widget_info.xml android/app/src/main/res/xml/
+          cp widget-files/widget_bg.xml android/app/src/main/res/drawable/
+          cp widget-files/ScheduleWidget.kt android/app/src/main/java/com/plates/numbers/
+          cp widget-files/ScheduleWidgetPlugin.kt android/app/src/main/java/com/plates/numbers/
+
+          node <<'NODE'
+          const fs = require('fs');
+          const manifestPath = 'android/app/src/main/AndroidManifest.xml';
+          let manifest = fs.readFileSync(manifestPath, 'utf8');
+
+          if (!manifest.includes('android.permission.POST_NOTIFICATIONS')) {
+            manifest = manifest.replace('<application', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application');
+          }
+
+          if (!manifest.includes('android:name=".ScheduleWidget"')) {
+            const receiver = '        <receiver android:name=".ScheduleWidget" android:exported="true" android:label="Расписание"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" /></receiver>\n';
+            manifest = manifest.replace('</application>', receiver + '    </application>');
+          }
+          fs.writeFileSync(manifestPath, manifest);
+
+          const mainPath = 'android/app/src/main/java/com/plates/numbers/MainActivity.kt';
+          let main = fs.readFileSync(mainPath, 'utf8');
+          if (!main.includes('ScheduleWidgetPlugin')) {
+            main = main.replace(
+              'class MainActivity : BridgeActivity() {',
+              'class MainActivity : BridgeActivity() {\n    override fun onCreate(savedInstanceState: android.os.Bundle?) {\n        registerPlugin(ScheduleWidgetPlugin::class.java)\n        super.onCreate(savedInstanceState)\n    }'
+            );
+            fs.writeFileSync(mainPath, main);
+          }
+          NODE
 
       - name: Build APK
         run: |
@@ -59,5 +77,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Schedule-App-APK
+          name: Homik-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
