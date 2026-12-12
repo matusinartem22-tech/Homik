@@ -27,10 +27,12 @@ jobs:
         run: |
           mkdir -p android/app/src/main/res/layout
           mkdir -p android/app/src/main/res/xml
+          mkdir -p android/app/src/main/res/drawable
           mkdir -p android/app/src/main/java/com/plates/numbers
           
           cp widget-files/widget_schedule.xml android/app/src/main/res/layout/
           cp widget-files/widget_info.xml android/app/src/main/res/xml/
+          cp widget-files/widget_bg.xml android/app/src/main/res/drawable/
           cp widget-files/ScheduleWidget.kt android/app/src/main/java/com/plates/numbers/
           
           node -e "
