@@ -1,8 +1,9 @@
 name: Build APK
 
 on:
+  pull_request:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/**" ]
   workflow_dispatch:
 
 jobs:
@@ -19,7 +20,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications
           npx cap add android
           npx cap sync
 
@@ -50,11 +51,23 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
+      - name: Configure Maven Central mirror
+        run: |
+          cat > android/maven-mirror.init.gradle <<'EOF'
+          allprojects {
+            repositories {
+              maven {
+                url = uri('https://maven-central.storage-download.googleapis.com/maven2')
+              }
+            }
+          }
+          EOF
+
       - name: Build APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew --init-script maven-mirror.init.gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
