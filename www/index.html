@@ -264,7 +264,7 @@ function updateListStatus(today, totalSec){
 
 // Локальные уведомления Android: напоминание за 5 минут до урока
 // и отдельное предупреждение за 10 минут до его окончания.
-const LocalNotifications = window.Capacitor?.Plugins?.LocalNotifications;
+const LocalNotifications = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
 const NOTIFY_IDS = [];
 function lessonTitle(day, lesson, index){
   const custom = getLessonName(day, index);
