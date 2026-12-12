@@ -183,7 +183,7 @@ const getSched = d => {
   return base.map((lesson,i)=>{
     try{
       const custom=JSON.parse(localStorage.getItem('tm_'+d+'_'+i)||'null');
-      return custom && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(custom.s) && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(custom.e)
+      return custom && /^([01]\d|2[0-3]):[0-5]\d$/.test(custom.s) && /^([01]\d|2[0-3]):[0-5]\d$/.test(custom.e)
         ? {...lesson,s:custom.s,e:custom.e} : {...lesson};
     }catch(e){return {...lesson};}
   });
@@ -249,7 +249,7 @@ function renderList(){
       const i=+el.dataset.i, lesson=getSched(state.day)[i];
       const value=prompt('Введите начало и конец урока через дефис. Например: 12:15-12:45',lesson.s+'-'+lesson.e);
       if(value===null) return;
-      const match=value.trim().match(/^([01]\\d|2[0-3]):([0-5]\\d)\\s*[-–]\\s*([01]\\d|2[0-3]):([0-5]\\d)$/);
+      const match=value.trim().match(/^([01]\d|2[0-3]):([0-5]\d)\s*[-–]\s*([01]\d|2[0-3]):([0-5]\d)$/);
       if(!match){alert('Неверный формат. Пример: 12:15-12:45');return;}
       const start=match[1]+':'+match[2], end=match[3]+':'+match[4];
       if(toSec(end)<=toSec(start)){alert('Конец урока должен быть позже начала.');return;}
