@@ -193,8 +193,16 @@ const toSec = t => { const [h,m]=t.split(':').map(Number); return h*3600+m*60; }
 const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = sec => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60; const mm = String(m).padStart(2,'0'), ss = String(s).padStart(2,'0'); return h>0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`; };
 const labelName = l => l.label==='КЧ' ? 'Классный час' : l.label+' урок';
-const getLessonName = (d,i) => localStorage.getItem('nm_'+d+'_'+i) || '';
-const setLessonName = (d,i,v) => v ? localStorage.setItem('nm_'+d+'_'+i, v) : localStorage.removeItem('nm_'+d+'_'+i);
+// Расписание 7-В по умолчанию (индексы совпадают со строками MON/TUE). Пользовательские правки имеют приоритет.
+const DEFAULT_NAMES = {
+  1: ['Английский 23/39 Привед./Левина','История 37','Алгебра 31','Русский 28','Классный час','География 29','Русский 28',''],
+  2: ['ИЗО 30','Геометрия 31','Литература 28','Информа./Англ. Привед. 38/23','Физика 40','Биология 25','Физкультура'],
+};
+const getLessonName = (d,i) => {
+  const saved = localStorage.getItem('nm_'+d+'_'+i);
+  return saved !== null ? saved : ((DEFAULT_NAMES[d]||[])[i] || '');
+};
+const setLessonName = (d,i,v) => localStorage.setItem('nm_'+d+'_'+i, v);
 const setLessonTime = (d,i,s,e) => localStorage.setItem('tm_'+d+'_'+i,JSON.stringify({s,e}));
 function widgetScheduleData(){
   const data={};
