@@ -195,9 +195,10 @@ const fmt = sec => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(se
 const labelName = l => l.label==='КЧ' ? 'Классный час' : l.label+' урок';
 // Расписание 7-В по умолчанию (индексы совпадают со строками MON/TUE). Пользовательские правки имеют приоритет.
 const DEFAULT_NAMES = {
-  1: ['Английский 23/39 Привед./Левина','История 37','Алгебра 31','Русский 28','Классный час','География 29','Русский 28',''],
+  1: ['Английский 23/39 Привед./Левина','История 37','Алгебра 31','Русский 28','Классный час','География 29','Русский 28',null],
   2: ['ИЗО 30','Геометрия 31','Литература 28','Информа./Англ. Привед. 38/23','Физика 40','Биология 25','Физкультура'],
 };
+const isFreeLesson = (d,i) => localStorage.getItem('nm_'+d+'_'+i)===null && (DEFAULT_NAMES[d]||[])[i]===null;
 const getLessonName = (d,i) => {
   const saved = localStorage.getItem('nm_'+d+'_'+i);
   return saved !== null ? saved : ((DEFAULT_NAMES[d]||[])[i] || '');
@@ -209,8 +210,8 @@ function widgetScheduleData(){
   WEEK.forEach(day=>{
     const lessons=getSched(day)||[];
     data[String(day+1)]=lessons.map((lesson,index)=>({
-      label:lesson.label,start:lesson.s,end:lesson.e,name:getLessonName(day,index)||labelName(lesson)
-    }));
+      label:lesson.label,start:lesson.s,end:lesson.e,name:getLessonName(day,index)||labelName(lesson),index
+    })).filter(l=>!isFreeLesson(day,l.index));
   });
   return JSON.stringify(data);
 }
@@ -344,11 +345,12 @@ async function scheduleReminders(){
     const day = date.getDay(), sched = getSched(day);
     if(!sched) continue;
     sched.forEach((lesson,index)=>{
+      if(isFreeLesson(day,index)) return;
       [['start',toSec(lesson.s)-300],['end',toSec(lesson.e)-600]].forEach(([kind,seconds])=>{
         const at = new Date(date.getFullYear(),date.getMonth(),date.getDate(),Math.floor(seconds/3600),Math.floor(seconds%3600/60),0);
         if(at <= now) return;
         const copy=notificationText(day,lesson,index,kind);
-        notifications.push({id:((offset+1)*1000)+(index*2)+(kind==='end'?1:0),title:copy.title,body:copy.body, schedule:{at}, channelId:'lesson-reminders'});
+        notifications.push({id:((offset+1)*1000)+(index*2)+(kind==='end'?1:0),title:copy.title,body:copy.body, schedule:{at,allowWhileIdle:true}, channelId:'lesson-reminders'});
       });
     });
   }
